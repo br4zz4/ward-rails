@@ -22,6 +22,8 @@ jobs:
           bundler-cache: true
       - name: Bump pinned ward version
         run: bundle exec rake ward:update
+      - name: Install the pinned ward binary
+        run: bundle exec rake ward:install
       - name: Run the suite against the new binary
         run: bundle exec rake test
       - uses: peter-evans/create-pull-request@v6
