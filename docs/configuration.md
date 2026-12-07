@@ -58,6 +58,26 @@ Keys are injected only into the `ward` subprocess environment — they are never
 
 Only the keys you list are explicitly injected; a vault missing from `keys` still falls back to the normal ward resolution (`WARD_KEY_<VAULT>`, then key files). This makes partial overrides safe.
 
+#### Sub-vaults (ward >= 0.6)
+
+Use the vault's full name as the `keys` entry. The gem derives the env var exactly like ward does: upcased, with `::`, `-` and `.` turned into `_`.
+
+| Vault | `keys` entry | Env var injected |
+|---|---|---|
+| `myfish` / `myfish::default` | `"myfish"` | `WARD_KEY_MYFISH` |
+| `myfish::restricted` | `"myfish::restricted"` | `WARD_KEY_MYFISH_RESTRICTED` |
+| `my-app.prod` | `"my-app.prod"` | `WARD_KEY_MY_APP_PROD` |
+
+```ruby
+ward.keys = { "myfish::restricted" => :WARD_KEY_MYFISH_RESTRICTED }
+```
+
+`myfish` and `myfish::default` are the same vault; `myfish:` never includes other sub-vaults, which are reached only by their full name (`myfish::restricted:secrets.production`). A sub-vault whose key is not available makes `Ward::KeyUnavailable` raise instead of silently returning less.
+
+#### AI mode
+
+ward turns on its AI mode automatically when it detects an agent (for example `AI_AGENT` in the environment), and in that mode it refuses `--json`. The gem always runs the subprocess with `WARD_AI_MODE=0`, because it needs the values to configure the app; the app process already holds them, so no protection is lost. The setting applies to the subprocess only and never touches your `ENV`.
+
 ### `on_error`
 
 | Value | Boot behavior |

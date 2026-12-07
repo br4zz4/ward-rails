@@ -106,7 +106,13 @@ Two vaults define the same key at the same depth; ward refuses to pick a winner.
 
 ### `KeyUnavailable: vault "X" is locked`
 
-The vault has encrypted files but no key. ward **skips** locked vaults instead of failing, so this surfaces as "scope empty" when the locked vault was the one holding the context. Provide `WARD_KEY_X` (name is uppercased) or add it to `config.ward.keys`. The error message names the env var.
+The vault has encrypted files but no key. ward **skips** locked vaults instead of failing, so this surfaces as "scope empty" when the locked vault was the one holding the context. Provide `WARD_KEY_X` or add it to `config.ward.keys`. The env var name is the vault name upcased with `::`, `-` and `.` turned into `_` (`myfish::restricted` → `WARD_KEY_MYFISH_RESTRICTED`). The error message names the env var.
+
+When a sub-vault has no key of its own, ward 0.6+ may instead fail with `identity did not match any of the recipients` while trying another key. The gem reports that case as `KeyUnavailable` too: provide the key of the sub-vault the scope points at.
+
+### Running ward by hand fails with `--json is unavailable in AI mode`
+
+ward detects AI agents (e.g. `AI_AGENT` set) and refuses `--json`. The gem is not affected (it runs ward with `WARD_AI_MODE=0`). To reproduce what the gem does in a shell, prefix the command with `WARD_AI_MODE=0`.
 
 ### `ward:install` fails with 404
 
