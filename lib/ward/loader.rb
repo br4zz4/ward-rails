@@ -19,6 +19,14 @@ module Ward
     ].map(&:b).freeze
     ELF_MAGIC = "\x7FELF".b.freeze
 
+    AI_MODE_OFF = { "WARD_AI_MODE" => "0" }.freeze
+    UNDECRYPTABLE = /identity did not match any of the recipients/
+
+    # Env var ward reads a vault key from: `::`, `-` and `.` become `_`.
+    def self.key_env_name(vault)
+      "WARD_KEY_#{vault.to_s.upcase.gsub(/::|[-.]/, "_")}"
+    end
+
     def initialize(configuration)
       @configuration = configuration
     end
@@ -85,11 +93,11 @@ module Ward
 
     def key_env
       configured = @configuration.keys
-      return {} if configured.nil?
+      return AI_MODE_OFF.dup if configured.nil?
 
-      configured.each_with_object({}) do |(vault, source), env|
+      configured.each_with_object(AI_MODE_OFF.dup) do |(vault, source), env|
         value = resolve_key(source)
-        env["WARD_KEY_#{vault.to_s.upcase}"] = value.to_s unless value.nil? || value.to_s.empty?
+        env[self.class.key_env_name(vault)] = value.to_s unless value.nil? || value.to_s.empty?
       end
     end
 
@@ -114,6 +122,7 @@ module Ward
     def failure(stderr, scope)
       vault = missing_key_vault(stderr)
       return KeyUnavailable.new(missing_key_message(vault, scope, stderr)) if vault
+      return KeyUnavailable.new(undecryptable_message(scope, stderr)) if stderr.to_s.match?(UNDECRYPTABLE)
 
       LoadFailed.new("ward failed reading #{scope.inspect}: #{summarize(stderr)}")
     end
@@ -127,6 +136,12 @@ module Ward
         "config.ward.keys[#{vault.inspect}] to read #{scope.inspect}. Ward said: #{summarize(stderr)}"
     end
 
+    def undecryptable_message(scope, stderr)
+      "a vault needed for #{scope.inspect} could not be decrypted with the available key — provide " \
+        "that vault's WARD_KEY_<VAULT> (e.g. WARD_KEY_MYFISH_RESTRICTED for myfish::restricted) or " \
+        "config.ward.keys[<vault>]. Ward said: #{summarize(stderr)}"
+    end
+
     # The binary exists and is executable but the OS refuses to run it — almost
     # always a binary installed for another platform (macOS asset in a Linux
     # image, or vice versa).
@@ -138,7 +153,7 @@ module Ward
     end
 
     def key_env_name(vault)
-      "WARD_KEY_#{vault.upcase}"
+      self.class.key_env_name(vault)
     end
 
     def summarize(stderr)

@@ -76,6 +76,98 @@ class LoaderTest < Minitest::Test
     refute ENV.key?("WARD_KEY_EXTRA")
   end
 
+  def test_keys_hash_normalizes_vault_names_into_env_var_names
+    # arrange
+    dump = File.join(@dir, "ward-key-env")
+    @config.keys = { "myfish::restricted" => "k1", "my-app.x" => "k2" }
+
+    # act
+    with_env("FAKE_WARD_ENV_DUMP" => dump) { loader.secrets("secrets.main.code.production") }
+
+    # assert
+    received = File.readlines(dump, chomp: true).to_h { |line| line.split("=", 2) }
+    assert_equal "k1", received["WARD_KEY_MYFISH_RESTRICTED"]
+    assert_equal "k2", received["WARD_KEY_MY_APP_X"]
+  end
+
+  def test_subprocess_always_receives_ward_ai_mode_zero
+    # arrange
+    dump = File.join(@dir, "ward-key-env")
+
+    # act
+    with_env("FAKE_WARD_ENV_DUMP" => dump, "AI_AGENT" => "1", "WARD_AI_MODE" => "1") do
+      loader.secrets("secrets.main.code.production")
+    end
+
+    # assert
+    assert_includes File.readlines(dump, chomp: true), "WARD_AI_MODE=0"
+  end
+
+  def test_missing_key_for_namespaced_vault_names_normalized_env_var
+    # arrange
+    stderr = "missing key for vault myfish::restricted"
+
+    # act
+    error = with_env("FAKE_WARD_STATUS" => "2", "FAKE_WARD_STDERR" => stderr) do
+      assert_raises(Ward::KeyUnavailable) { loader.secrets("myfish::restricted:secrets.x") }
+    end
+
+    # assert
+    assert_includes error.message, "WARD_KEY_MYFISH_RESTRICTED"
+  end
+
+  def test_identity_mismatch_on_secrets_raises_key_unavailable
+    # arrange
+    stderr = "error: identity did not match any of the recipients"
+
+    # act
+    error = with_env("FAKE_WARD_STATUS" => "1", "FAKE_WARD_STDERR" => stderr) do
+      assert_raises(Ward::KeyUnavailable) { loader.secrets("myfish::restricted:secrets.x") }
+    end
+
+    # assert
+    assert_includes error.message, "myfish::restricted:secrets.x"
+    assert_includes error.message, "WARD_KEY_MYFISH_RESTRICTED"
+    assert_includes error.message, "config.ward.keys"
+  end
+
+  def test_identity_mismatch_on_get_raises_key_unavailable
+    # arrange
+    stderr = "error: identity did not match any of the recipients"
+
+    # act
+    error = with_env("FAKE_WARD_STATUS" => "1", "FAKE_WARD_STDERR" => stderr) do
+      assert_raises(Ward::KeyUnavailable) { loader.value("myfish::restricted:secrets.x.Y") }
+    end
+
+    # assert
+    assert_includes error.message, "myfish::restricted:secrets.x.Y"
+    assert_includes error.message, "WARD_KEY_MYFISH_RESTRICTED"
+    assert_includes error.message, "config.ward.keys"
+  end
+
+  def test_restricted_vault_loads_with_token_from_real_ward
+    # arrange
+    project = WardTest.create_project
+    output = WardTest.run_ward(project, "vault", "add", "main::restricted", ".ward/vaults/main::restricted")
+    token = output[/WARD_KEY_MAIN_RESTRICTED=(\S+)/, 1]
+    refute_nil token
+    WardTest.run_ward(project, "set", "main::restricted:secrets.q.B", "2")
+    Dir.glob(File.join(project, ".ward", "main::restricted.key")).each { |file| File.delete(file) }
+    config = Ward::Configuration.new
+    config.dir = project
+    config.bin = WardTest.ward_bin
+    config.keys = { "main::restricted" => token }
+
+    # act
+    result = with_env("WARD_KEY_MAIN_RESTRICTED" => nil) do
+      Ward::Loader.new(config).secrets("main::restricted:secrets.q")
+    end
+
+    # assert
+    assert_equal({ "B" => "2" }, result)
+  end
+
   def test_binary_falls_back_to_executable_path_env
     @config.bin = nil
 

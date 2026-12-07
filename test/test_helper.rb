@@ -58,17 +58,20 @@ module WardTest
 
     def add_locked_vault(project, name: "commons")
       vaults = File.join(project, ".ward", "vaults")
+      main = File.join(vaults, "main::default")
       common = File.join(vaults, name)
       FileUtils.mkdir_p(common)
-      FileUtils.cp(File.join(vaults, "main", "secrets.ward"), File.join(common, "secrets.ward"))
+      FileUtils.cp(File.join(main, "secrets.ward"), File.join(common, "secrets.ward"))
+      secrets_dir = File.join(main, "secrets")
+      FileUtils.cp_r(secrets_dir, File.join(common, "secrets")) if File.directory?(secrets_dir)
       File.write(File.join(project, ".ward", "config.yaml"), <<~YAML)
         vaults:
-          - name: main
-            path: .ward/vaults/main
+          - name: main::default
+            path: .ward/vaults/main::default
           - name: #{name}
             path: .ward/vaults/#{name}
             encryption:
-              key_env: WARD_KEY_#{name.upcase}
+              key_env: WARD_KEY_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}
       YAML
       project
     end
