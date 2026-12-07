@@ -240,7 +240,7 @@ Checklist:
 
 **`Ward::BinaryMismatch`, or `Exec format error` / `bad CPU type` in logs** — `bin/ward` was installed on another OS/arch (typically a developer's macOS binary copied into a Linux image through the build context). Run `bin/rails ward:install` inside the target platform or image build, and add `bin/ward` to `.dockerignore`. Never commit the binary.
 
-**`Ward::KeyUnavailable: vault "commons" is locked`** — the vault has encrypted files but no key. Export `WARD_KEY_COMMONS` (value from `ward init`/bootstrap) or add it to `config.ward.keys`. Note that ward **skips** a vault without its key rather than failing — the gem turns "context came back empty" into an error on purpose.
+**`Ward::KeyUnavailable: vault "commons" is locked`** — the vault has encrypted files but no key. Export `WARD_KEY_COMMONS` (value from `ward init`/bootstrap) or add it to `config.ward.keys`. For sub-vaults the env var is derived like ward does: `myfish::restricted` → `WARD_KEY_MYFISH_RESTRICTED` (see [docs/configuration.md](docs/configuration.md#sub-vaults-ward--06)). Note that ward **skips** a vault without its key rather than failing — the gem turns "context came back empty" into an error on purpose.
 
 **`Ward::LoadFailed: no secrets resolved for scope ...`** — the scope path does not exist at that depth. Run `ward secrets --json <context>` in the project root to compare. Remember: parent values are not inherited into a deeper scope.
 
